@@ -1,6 +1,8 @@
 #include "I4SwfIconRenderer.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -530,6 +532,44 @@ namespace I4Integration
 		const std::uint32_t minOpaquePixels = (std::max)(12u, (sizePx * sizePx) / 800u);
 		if (opaqueCount < minOpaquePixels) {
 			return fail("opaque_pixels_too_low");
+		}
+
+		// Reject captures that came back as a solid block (almost every pixel
+		// opaque and the same colour). That happens when the offscreen Scaleform
+		// draw did not land in our render target (e.g. a D3D proxy such as frame
+		// generation in front of the context) and would show as a plain square.
+		{
+			const std::uint32_t totalPixels = sizePx * sizePx;
+			if (opaqueCount * 100u >= totalPixels * 85u) {
+				const int avgR = static_cast<int>(sumR / opaqueCount);
+				const int avgG = static_cast<int>(sumG / opaqueCount);
+				const int avgB = static_cast<int>(sumB / opaqueCount);
+				std::uint32_t deviating = 0;
+				for (std::uint32_t i = 0; i < totalPixels; ++i) {
+					const std::uint8_t* px = rgbaPixels.data() + static_cast<std::size_t>(i) * 4;
+					if (px[3] <= 8) {
+						continue;
+					}
+					if (std::abs(px[0] - avgR) > 24 || std::abs(px[1] - avgG) > 24 || std::abs(px[2] - avgB) > 24) {
+						++deviating;
+					}
+				}
+				if (deviating * 100u < opaqueCount * 2u) {
+					static std::atomic<int> s_solidWarnings{ 0 };
+					if (s_solidWarnings.fetch_add(1, std::memory_order_relaxed) < 8) {
+						logger::warn("[I4] Offscreen icon render came back as a solid block (label='{}' source='{}' size={} opaque={}/{} avgRGB={},{},{}); using Wheeler's icon instead.",
+							normalizedLabel,
+							normalizedSource,
+							sizePx,
+							opaqueCount,
+							totalPixels,
+							avgR,
+							avgG,
+							avgB);
+					}
+					return fail("solid_block_render");
+				}
+			}
 		}
 
 		D3D11_TEXTURE2D_DESC outDesc{};
