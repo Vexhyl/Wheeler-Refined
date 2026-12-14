@@ -17,6 +17,7 @@
 #include "Wheel.h"
 #include "Wheeler.h"
 #include "Folders.h"
+#include "FolderEditor.h"
 #include "WheelItems/WheelItemFolder.h"
 #include "TransformWheelManager.h"
 #include "bin/Utilities/ActorVirtualCompat.h"
@@ -9771,7 +9772,7 @@ void Wheeler::Update(float a_deltaTime)
 		}
 
 		// Folder slots: optionally open a folder after hovering it for a while.
-		if (_state == WheelState::KOpened && !_editMode) {
+		if (_state == WheelState::KOpened && !_editMode && !FolderEditor::IsOpen()) {
 			const float hoverOpenSeconds = Folders::Get().HoverToOpenSeconds;
 			if (hoverOpenSeconds > 0.0f && _lastHoveredEntry >= 0 && _hoveredEntryTime >= hoverOpenSeconds &&
 				IsHoveredItemFolder()) {
@@ -11187,6 +11188,7 @@ void Wheeler::CloseWheeler()
 	g_mainWheelInventorySnapshot.Invalidate();
 
 	// Leaving the wheel from inside a folder: next open starts at the outermost wheel.
+	FolderEditor::Cancel();
 	ResetFolderNavigation(Folders::Get().ReturnToRootOnClose, "close");
 
 	// Cancel any in-progress hold-to-use input state when the wheel closes.

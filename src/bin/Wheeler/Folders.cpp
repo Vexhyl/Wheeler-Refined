@@ -1,7 +1,11 @@
 #include "Folders.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <filesystem>
+#include <iterator>
+#include <string_view>
 #include <mutex>
 #include <unordered_map>
 
@@ -63,6 +67,8 @@ namespace Folders
 					settings.FolderBackMKB = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "FolderBackMKB", settings.FolderBackMKB));
 					settings.CreateFolderGamepad = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "CreateFolderGamepad", settings.CreateFolderGamepad));
 					settings.FolderBackGamepad = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "FolderBackGamepad", settings.FolderBackGamepad));
+					settings.EditFolderMKB = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "EditFolderMKB", settings.EditFolderMKB));
+					settings.EditFolderGamepad = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "EditFolderGamepad", settings.EditFolderGamepad));
 					ReadSection(ini, "Names", names);
 					ReadSection(ini, "Icons", icons);
 				} else {
@@ -146,5 +152,147 @@ namespace Folders
 	std::uint64_t GetGeneration()
 	{
 		return s_generation.load(std::memory_order_relaxed);
+	}
+
+	void BumpGeneration()
+	{
+		s_generation.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	namespace
+	{
+		using IT = Texture::icon_image_type;
+		struct BuiltinIcon
+		{
+			const char* name;
+			const char* label;
+			IT type;
+		};
+		constexpr BuiltinIcon kBuiltinIcons[] = {
+			{ "icon_default", "Default", IT::icon_default },
+			{ "spell_default", "Spell", IT::spell_default },
+			{ "destruction", "Destruction", IT::destruction },
+			{ "destruction_fire", "Fire", IT::destruction_fire },
+			{ "destruction_frost", "Frost", IT::destruction_frost },
+			{ "destruction_shock", "Shock", IT::destruction_shock },
+			{ "restoration", "Restoration", IT::restoration },
+			{ "alteration", "Alteration", IT::alteration },
+			{ "conjuration", "Conjuration", IT::conjuration },
+			{ "illusion", "Illusion", IT::illusion },
+			{ "shout", "Shout", IT::shout },
+			{ "power", "Power", IT::power },
+			{ "scroll", "Scroll", IT::scroll },
+			{ "potion_default", "Potion", IT::potion_default },
+			{ "potion_health", "Health", IT::potion_health },
+			{ "potion_magicka", "Magicka", IT::potion_magicka },
+			{ "potion_stamina", "Stamina", IT::potion_stamina },
+			{ "potion_fire_resist", "Fire Resist", IT::potion_fire_resist },
+			{ "potion_frost_resist", "Frost Resist", IT::potion_frost_resist },
+			{ "potion_shock_resist", "Shock Resist", IT::potion_shock_resist },
+			{ "potion_magic_resist", "Magic Resist", IT::potion_magic_resist },
+			{ "poison_default", "Poison", IT::poison_default },
+			{ "food", "Food", IT::food },
+			{ "sword_one_handed", "Sword", IT::sword_one_handed },
+			{ "axe_one_handed", "Axe", IT::axe_one_handed },
+			{ "mace", "Mace", IT::mace },
+			{ "dagger", "Dagger", IT::dagger },
+			{ "sword_two_handed", "Greatsword", IT::sword_two_handed },
+			{ "axe_two_handed", "Battleaxe", IT::axe_two_handed },
+			{ "warhammer_two_handed", "Warhammer", IT::warhammer_two_handed },
+			{ "staff", "Staff", IT::staff },
+			{ "bow", "Bow", IT::bow },
+			{ "crossbow", "Crossbow", IT::crossbow },
+			{ "arrow", "Arrow", IT::arrow },
+			{ "weapon_enchanted", "Enchanted", IT::weapon_enchanted },
+			{ "hand_to_hand", "Unarmed", IT::hand_to_hand },
+			{ "shield", "Shield", IT::shield },
+			{ "armor_heavy_shield", "Heavy Shield", IT::armor_heavy_shield },
+			{ "armor_light_shield", "Light Shield", IT::armor_light_shield },
+			{ "armor_heavy_chest", "Heavy Armor", IT::armor_heavy_chest },
+			{ "armor_light_chest", "Light Armor", IT::armor_light_chest },
+			{ "armor_clothing_chest", "Clothing", IT::armor_clothing_chest },
+			{ "armor_heavy_head", "Heavy Helmet", IT::armor_heavy_head },
+			{ "armor_light_head", "Light Helmet", IT::armor_light_head },
+			{ "armor_clothing_head", "Hat", IT::armor_clothing_head },
+			{ "armor_heavy_arm", "Heavy Gauntlets", IT::armor_heavy_arm },
+			{ "armor_light_arm", "Light Gloves", IT::armor_light_arm },
+			{ "armor_heavy_foot", "Heavy Boots", IT::armor_heavy_foot },
+			{ "armor_light_foot", "Light Boots", IT::armor_light_foot },
+			{ "armor_necklace", "Necklace", IT::armor_necklace },
+			{ "armor_ring", "Ring", IT::armor_ring },
+			{ "armor_circlet", "Circlet", IT::armor_circlet },
+			{ "mask", "Mask", IT::mask },
+			{ "armor_default", "Armor", IT::armor_default },
+			{ "torch", "Torch", IT::torch },
+			{ "lantern", "Lantern", IT::lantern },
+		};
+
+		constexpr const char* kUserIconDir = "Data\\SKSE\\Plugins\\wheeler\\resources\\folder_icons";
+		constexpr const char* kCustomIconDir = "Data\\SKSE\\Plugins\\wheeler\\resources\\icons_custom";
+
+		bool IsIconFile(const std::filesystem::path& a_path)
+		{
+			std::string ext = a_path.extension().string();
+			std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return ext == ".svg" || ext == ".png" || ext == ".dds";
+		}
+
+		void AppendDirectory(std::vector<IconChoice>& a_out, const char* a_dir, std::string_view a_requiredPrefix, std::string_view a_stripPrefix)
+		{
+			std::error_code ec;
+			if (!std::filesystem::is_directory(a_dir, ec)) {
+				return;
+			}
+			std::vector<IconChoice> found;
+			for (const auto& entry : std::filesystem::directory_iterator(a_dir, ec)) {
+				if (ec) {
+					break;
+				}
+				if (!entry.is_regular_file(ec) || !IsIconFile(entry.path())) {
+					continue;
+				}
+				std::string stem = entry.path().stem().string();
+				if (!a_requiredPrefix.empty() && stem.rfind(a_requiredPrefix, 0) != 0) {
+					continue;
+				}
+				std::string label = stem;
+				if (!a_stripPrefix.empty() && label.rfind(a_stripPrefix, 0) == 0) {
+					label = label.substr(a_stripPrefix.size());
+				}
+				found.push_back({ std::string(a_dir) + "\\" + entry.path().filename().string(), label });
+			}
+			std::sort(found.begin(), found.end(), [](const IconChoice& a, const IconChoice& b) { return a.label < b.label; });
+			a_out.insert(a_out.end(), found.begin(), found.end());
+		}
+	}
+
+	std::vector<IconChoice> ListIconChoices()
+	{
+		std::vector<IconChoice> out;
+		out.reserve(std::size(kBuiltinIcons) + 64);
+		for (const auto& icon : kBuiltinIcons) {
+			out.push_back({ std::string("builtin:") + icon.name, icon.label });
+		}
+		AppendDirectory(out, kUserIconDir, {}, {});
+		AppendDirectory(out, kCustomIconDir, "KWD_", "KWD_DBWR_");
+		return out;
+	}
+
+	Texture::Image ResolveIcon(const std::string& a_id)
+	{
+		if (a_id.empty()) {
+			return {};
+		}
+		constexpr std::string_view kBuiltinPrefix = "builtin:";
+		if (a_id.rfind(kBuiltinPrefix, 0) == 0) {
+			const std::string_view name = std::string_view(a_id).substr(kBuiltinPrefix.size());
+			for (const auto& icon : kBuiltinIcons) {
+				if (name == icon.name) {
+					return Texture::GetIconImage(icon.type);
+				}
+			}
+			return {};
+		}
+		return Texture::GetImageByPath(a_id);
 	}
 }

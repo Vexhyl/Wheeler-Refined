@@ -47,7 +47,8 @@ public:
 		RefreshActionHotkeysMirror,
 		ResetActionHotkeysBridgeLayout,
 		CreateFolder,
-		FolderBack
+		FolderBack,
+		EditFolder
 	};
 
 	enum class RebindTarget

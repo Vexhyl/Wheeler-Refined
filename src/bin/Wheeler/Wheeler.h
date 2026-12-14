@@ -172,6 +172,8 @@ public:
 	// Opens the hovered folder slot, if the hovered item is a folder. Returns true
 	// if the hovered item was a folder (even if its target wheel is missing).
 	static bool TryEnterHoveredFolder(const char* a_source);
+	// Opens the in-game folder editor (rename / icon) for the hovered folder.
+	static void EditHoveredFolder();
 	static bool IsHoveredItemFolder();
 
 	static void ReturnToPreviousActionHotkeysWheel();

@@ -41,6 +41,16 @@ public:
 
 	std::int32_t GetFolderId() const { return _folderId; }
 
+	// Per-character overrides set from the in-game folder editor. Empty = use
+	// Folders.ini ([Names]/[Icons]) or the defaults.
+	const std::string& GetCustomName() const { return _customName; }
+	const std::string& GetCustomIcon() const { return _customIcon; }
+	void SetCustomName(std::string a_name);
+	void SetCustomIcon(std::string a_iconId);
+	// Name/icon currently shown (after applying overrides and Folders.ini).
+	std::string GetDisplayName();
+	std::string GetDisplayIconId();
+
 	static inline const char* ITEM_TYPE_STR = "WheelItemFolder";
 
 private:
@@ -48,6 +58,8 @@ private:
 	void DrawIcon(ImVec2 a_center, bool a_highlight, DrawArgs a_drawArgs);
 
 	std::int32_t _folderId = 0;
+	std::string _customName;
+	std::string _customIcon;
 	mutable std::string _label;
 	std::string _iconPath;
 	std::uint64_t _presentationGeneration = 0;

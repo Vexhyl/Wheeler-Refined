@@ -22,6 +22,7 @@
 #include "bin/Rendering/ResolutionScaleContext.h"
 #include "bin/Utilities/Utils.h"
 #include "bin/Wheeler/Wheeler.h"
+#include "bin/Wheeler/FolderEditor.h"
 #include "Controls.h"
 
 class CharEvent : public RE::InputEvent
@@ -649,7 +650,14 @@ void Input::ProcessAndFilter(RE::InputEvent** a_event)
 		bool handMemoryAttackDiagnosticEvent = false;
 		std::string handMemoryAttackDiagnosticUserEvent;
 
-		if (event->eventType == RE::INPUT_EVENT_TYPE::kMouseMove) {
+		if (FolderEditor::IsOpen()) {
+			// The folder editor owns all input while it is open.
+			FolderEditor::HandleInputEvent(event);
+			consumeEvent = true;
+			spyCandidates = "FolderEditor";
+			spyWinner = "FolderEditor";
+			spyResult = "Consumed";
+		} else if (event->eventType == RE::INPUT_EVENT_TYPE::kMouseMove) {
 			const bool wheelerOpen = Wheeler::IsWheelerOpen();
 			const bool ammoWheelOpen = Wheeler::IsAmmoWheelOpen();
 			if (wheelerOpen && !brokerOwnerBlocked) {

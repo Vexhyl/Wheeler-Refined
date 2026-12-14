@@ -114,6 +114,8 @@ static const char* ActionToString(Controls::Action action)
 		return "CreateFolder";
 	case Action::FolderBack:
 		return "FolderBack";
+	case Action::EditFolder:
+		return "EditFolder";
 	case Action::None:
 	default:
 		return "None";
@@ -338,10 +340,15 @@ void Controls::BindAllInputsFromConfig()
 	Folders::Load();
 	bindInput(Folders::Get().CreateFolderMKB, &Wheeler::CreateFolderInCurrentWheel, Action::CreateFolder, true, false);
 	bindInput(Folders::Get().FolderBackMKB, &Wheeler::FolderBack, Action::FolderBack, true, false);
-	if (!(Config::VanillaLTPassthrough && (Folders::Get().CreateFolderGamepad == GAMEPAD_LT || Folders::Get().FolderBackGamepad == GAMEPAD_LT))) {
-		bindInput(Folders::Get().CreateFolderGamepad, &Wheeler::CreateFolderInCurrentWheel, Action::CreateFolder, true, true);
-		bindInput(Folders::Get().FolderBackGamepad, &Wheeler::FolderBack, Action::FolderBack, true, true);
-	}
+	bindInput(Folders::Get().EditFolderMKB, &Wheeler::EditHoveredFolder, Action::EditFolder, true, false);
+	auto bindFolderPad = [&](std::uint32_t a_key, FunctionPtr a_func, Action a_action) {
+		if (!(Config::VanillaLTPassthrough && a_key == GAMEPAD_LT)) {
+			bindInput(a_key, a_func, a_action, true, true);
+		}
+	};
+	bindFolderPad(Folders::Get().CreateFolderGamepad, &Wheeler::CreateFolderInCurrentWheel, Action::CreateFolder);
+	bindFolderPad(Folders::Get().FolderBackGamepad, &Wheeler::FolderBack, Action::FolderBack);
+	bindFolderPad(Folders::Get().EditFolderGamepad, &Wheeler::EditHoveredFolder, Action::EditFolder);
 	{
 		using namespace MKB;
 		bindInput(activatePrimary, &Wheeler::OnConfirmDown, Action::ActivatePrimary, true, false);

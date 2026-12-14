@@ -7,6 +7,7 @@
 
 #include "Wheeler.h"
 
+#include "FolderEditor.h"
 #include "Folders.h"
 #include "Wheel.h"
 #include "WheelEntry.h"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <format>
+#include <memory>
 
 namespace
 {
@@ -142,6 +144,24 @@ bool Wheeler::TryEnterHoveredFolder(const char* a_source)
 			folderId, fromIdx, targetIdx, _folderStack.size(), a_source ? a_source : "?");
 	}
 	return true;
+}
+
+void Wheeler::EditHoveredFolder()
+{
+	if (_state != WheelState::KOpened || FolderEditor::IsOpen()) {
+		return;
+	}
+	std::shared_ptr<WheelItemFolder> folder;
+	{
+		std::shared_lock<std::shared_mutex> lock(_wheelDataLock);
+		if (!HasValidActiveWheel_NoLock()) {
+			return;
+		}
+		folder = std::dynamic_pointer_cast<WheelItemFolder>(_wheels[_activeWheelIdx]->GetHoveredSelectedItem());
+	}
+	if (folder) {
+		FolderEditor::Open(std::move(folder));
+	}
 }
 
 void Wheeler::FolderBack()

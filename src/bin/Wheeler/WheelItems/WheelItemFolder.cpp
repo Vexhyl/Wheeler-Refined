@@ -19,9 +19,33 @@ void WheelItemFolder::RefreshPresentation()
 		return;
 	}
 	_presentationGeneration = generation;
-	_label = Folders::GetName(_folderId);
-	_iconPath = Folders::GetIconPath(_folderId);
+	_label = _customName.empty() ? Folders::GetName(_folderId) : _customName;
+	_iconPath = _customIcon.empty() ? Folders::GetIconPath(_folderId) : _customIcon;
 	_description = "Opens folder";
+}
+
+void WheelItemFolder::SetCustomName(std::string a_name)
+{
+	_customName = std::move(a_name);
+	_presentationGeneration = 0;
+}
+
+void WheelItemFolder::SetCustomIcon(std::string a_iconId)
+{
+	_customIcon = std::move(a_iconId);
+	_presentationGeneration = 0;
+}
+
+std::string WheelItemFolder::GetDisplayName()
+{
+	RefreshPresentation();
+	return _label;
+}
+
+std::string WheelItemFolder::GetDisplayIconId()
+{
+	RefreshPresentation();
+	return _iconPath;
 }
 
 const char* WheelItemFolder::GetItemName() const
@@ -33,7 +57,7 @@ void WheelItemFolder::DrawIcon(ImVec2 a_center, bool a_highlight, DrawArgs a_dra
 {
 	Texture::Image custom{};
 	if (!_iconPath.empty()) {
-		custom = Texture::GetExternalRasterImage(_iconPath);
+		custom = Folders::ResolveIcon(_iconPath);
 	}
 	if (!custom.texture || custom.width <= 0 || custom.height <= 0) {
 		// Falls back to the theme's default icon (icon_default) inside the helpers.
@@ -109,4 +133,10 @@ void WheelItemFolder::SerializeIntoJsonObj(nlohmann::json& a_json)
 	a_json["type"] = ITEM_TYPE_STR;
 	a_json["formID"] = 0;
 	a_json["folderId"] = _folderId;
+	if (!_customName.empty()) {
+		a_json["name"] = _customName;
+	}
+	if (!_customIcon.empty()) {
+		a_json["icon"] = _customIcon;
+	}
 }

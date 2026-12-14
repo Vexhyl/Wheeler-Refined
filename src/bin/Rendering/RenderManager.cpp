@@ -15,6 +15,7 @@
 #include "include/lib/imgui_freetype.h"
 
 #include "bin/Wheeler/Wheeler.h"
+#include "bin/Wheeler/FolderEditor.h"
 #include "bin/Wheeler/AmmoWheelReskin.h"
 #include "bin/Wheeler/AmmoWheelReskinUnified.h"
 #include "bin/Rendering/TextureManager.h"
@@ -548,6 +549,7 @@ void RenderManager::draw()
 	float deltaTime = ImGui::GetIO().DeltaTime;
 	ResolutionScale::Context::GetSingleton().Update();
 	Wheeler::Update(deltaTime);
+	FolderEditor::Draw();
 	TimeFloatInterpolatorManager::Update(deltaTime);
 
 	// Font glyph test overlay (debug feature)

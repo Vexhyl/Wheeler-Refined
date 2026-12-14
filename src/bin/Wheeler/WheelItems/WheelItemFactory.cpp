@@ -1808,7 +1808,14 @@ std::shared_ptr<WheelItem> WheelItemFactory::MakeWheelItemFromJsonObject(nlohman
 			LOG_WARN(Serialization, "Deserialize: folder item with invalid folderId, skipping");
 			return nullptr;
 		}
-		return std::make_shared<WheelItemFolder>(folderId);
+		auto folder = std::make_shared<WheelItemFolder>(folderId);
+		if (a_json.contains("name") && a_json["name"].is_string()) {
+			folder->SetCustomName(a_json["name"].get<std::string>());
+		}
+		if (a_json.contains("icon") && a_json["icon"].is_string()) {
+			folder->SetCustomIcon(a_json["icon"].get<std::string>());
+		}
+		return folder;
 	}
 	if (type == WheelItemWeapon::ITEM_TYPE_STR &&
 		(a_json.contains("stableIdentityVersion") ||
