@@ -1970,6 +1970,9 @@ void Wheel::SerializeIntoJsonObj(nlohmann::json& j_wheel)
 	if (!_clientTag.empty()) {
 		j_wheel["clienttag"] = _clientTag;
 	}
+	if (_folderId > 0) {
+		j_wheel["folderid"] = _folderId;
+	}
 	j_wheel["entries"] = nlohmann::json::array();
 	for (const std::unique_ptr<WheelEntry>& entry : this->_entries) {
 		nlohmann::json j_entry;
@@ -1985,6 +1988,9 @@ std::unique_ptr<Wheel> Wheel::SerializeFromJsonObj(const nlohmann::json& j_wheel
 	std::unique_ptr<Wheel> wheel = std::make_unique<Wheel>();
 	if (j_wheel.contains("clienttag") && j_wheel["clienttag"].is_string()) {
 		wheel->SetClientTag(j_wheel["clienttag"].get<std::string>());
+	}
+	if (j_wheel.contains("folderid") && j_wheel["folderid"].is_number_integer()) {
+		wheel->SetFolderId((std::max)(0, j_wheel["folderid"].get<std::int32_t>()));
 	}
 	if (!j_wheel.contains("entries") || !j_wheel["entries"].is_array()) {
 		logger::warn("Deserialize: wheel missing 'entries' array, creating empty wheel");

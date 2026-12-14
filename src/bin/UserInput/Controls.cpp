@@ -1,5 +1,6 @@
 #include "Controls.h"
 #include "bin/Wheeler/Wheeler.h"
+#include "bin/Wheeler/Folders.h"
 #include "bin/Config.h"
 #include "bin/Integrations/ActionHotkeysBridge.h"
 #include "bin/Utilities/Utils.h"
@@ -52,6 +53,7 @@ static bool IsEditModeOnlyAction(Controls::Action action)
 	case Action::MoveWheelForward:
 	case Action::MoveWheelBack:
 	case Action::ToggleEditHints:
+	case Action::CreateFolder:
 		return true;
 	default:
 		return false;
@@ -108,6 +110,10 @@ static const char* ActionToString(Controls::Action action)
 		return "RefreshActionHotkeysMirror";
 	case Action::ResetActionHotkeysBridgeLayout:
 		return "ResetActionHotkeysBridgeLayout";
+	case Action::CreateFolder:
+		return "CreateFolder";
+	case Action::FolderBack:
+		return "FolderBack";
 	case Action::None:
 	default:
 		return "None";
@@ -327,6 +333,15 @@ void Controls::BindAllInputsFromConfig()
 	}
 
 	using namespace Config::InputBindings;
+	// Folder slots (sub-wheels). Bound first so a clash with a built-in binding
+	// leaves the built-in one in place.
+	Folders::Load();
+	bindInput(Folders::Get().CreateFolderMKB, &Wheeler::CreateFolderInCurrentWheel, Action::CreateFolder, true, false);
+	bindInput(Folders::Get().FolderBackMKB, &Wheeler::FolderBack, Action::FolderBack, true, false);
+	if (!(Config::VanillaLTPassthrough && (Folders::Get().CreateFolderGamepad == GAMEPAD_LT || Folders::Get().FolderBackGamepad == GAMEPAD_LT))) {
+		bindInput(Folders::Get().CreateFolderGamepad, &Wheeler::CreateFolderInCurrentWheel, Action::CreateFolder, true, true);
+		bindInput(Folders::Get().FolderBackGamepad, &Wheeler::FolderBack, Action::FolderBack, true, true);
+	}
 	{
 		using namespace MKB;
 		bindInput(activatePrimary, &Wheeler::OnConfirmDown, Action::ActivatePrimary, true, false);

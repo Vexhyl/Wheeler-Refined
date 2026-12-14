@@ -160,6 +160,20 @@ public:
 	static void PrevItemInEntryGamepad();
 	static void NextItemInEntryGamepad();
 	static void ToggleEditModeHintsVisibility();
+
+	// --- Folder slots (sub-wheels) ---
+	// Edit mode: turn the hovered empty slot into a folder that opens a new sub-wheel.
+	static void CreateFolderInCurrentWheel();
+	// Go back one folder level (no-op at the top level).
+	static void FolderBack();
+	// Called by the close-wheel keys: goes back one level if inside a folder.
+	// Returns true if it navigated back (the close should then be consumed).
+	static bool TryFolderBackOnExit();
+	// Opens the hovered folder slot, if the hovered item is a folder. Returns true
+	// if the hovered item was a folder (even if its target wheel is missing).
+	static bool TryEnterHoveredFolder(const char* a_source);
+	static bool IsHoveredItemFolder();
+
 	static void ReturnToPreviousActionHotkeysWheel();
 	static void RefreshActionHotkeysMirror();
 	static void ResetActionHotkeysBridgeLayout();
@@ -650,6 +664,16 @@ private:
 	
 	static inline std::vector<std::unique_ptr<Wheel>> _wheels;
 	static inline int _activeWheelIdx = 0;
+
+	// Folder navigation history: the wheels we came from, outermost first.
+	// Stored as identities (not indices) and re-resolved on use.
+	static inline std::vector<const Wheel*> _folderStack;
+	static int FindWheelIndex_NoLock(const Wheel* a_wheel);
+	static int FindWheelIndexByFolderId_NoLock(std::int32_t a_folderId);
+	static std::int32_t NextFolderId_NoLock();
+	static bool IsSkippedSubWheelIndex_NoLock(int a_index);
+	// Clears the folder history; optionally makes the outermost wheel active again.
+	static void ResetFolderNavigation(bool a_returnToRoot, const char* a_reason);
 
 	
 

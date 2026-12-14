@@ -16,6 +16,8 @@
 
 #include "Wheel.h"
 #include "Wheeler.h"
+#include "Folders.h"
+#include "WheelItems/WheelItemFolder.h"
 #include "TransformWheelManager.h"
 #include "bin/Utilities/ActorVirtualCompat.h"
 #include <RE/B/BookMenu.h>
@@ -4931,6 +4933,12 @@ bool Wheeler::ExecutePreparedWheelItemActivation(PreparedWheelItemActivation a_a
 	if (!a_activation.accepted || !a_activation.selectedItem) {
 		return false;
 	}
+	// Folder slots navigate instead of activating; returning false keeps callers
+	// from treating the click as an item use (no close-after-use, no API notify).
+	if (dynamic_cast<WheelItemFolder*>(a_activation.selectedItem.get())) {
+		TryEnterHoveredFolder("PreparedActivation");
+		return false;
+	}
 
 	if (a_activation.executeAfterContainerUnlock) {
 		WheelItemActivationResult activationResult = WheelItemActivationResult::Rejected;
@@ -5021,6 +5029,10 @@ bool Wheeler::TryActivateHoveredEntryRTU(bool logDelaySkip)
 		hoveredEntryIndex = activeWheel->GetHoveredEntryIndex();
 		hoveredItem = activeWheel->GetHoveredSelectedItem();
 		if (!hoveredItem) {
+			return false;
+		}
+		// Folders are never "used" by Release-to-Use.
+		if (dynamic_cast<WheelItemFolder*>(hoveredItem.get())) {
 			return false;
 		}
 		if (hoveredEntryIndex >= 0) {
@@ -9758,6 +9770,15 @@ void Wheeler::Update(float a_deltaTime)
 			}
 		}
 
+		// Folder slots: optionally open a folder after hovering it for a while.
+		if (_state == WheelState::KOpened && !_editMode) {
+			const float hoverOpenSeconds = Folders::Get().HoverToOpenSeconds;
+			if (hoverOpenSeconds > 0.0f && _lastHoveredEntry >= 0 && _hoveredEntryTime >= hoverOpenSeconds &&
+				IsHoveredItemFolder()) {
+				TryEnterHoveredFolder("HoverToOpen");
+			}
+		}
+
 		// If CloseWheelAfterUse is on, allow RTU to fire while the wheel is open (after delay), then close.
 		if (_state == WheelState::KOpened && Config::WheelBehavior::CloseWheelAfterUse) {
 			if (TryActivateHoveredEntryRTU(false)) {
@@ -10817,6 +10838,7 @@ void Wheeler::TryCloseWheeler()
 
 void Wheeler::OpenWheeler()
 {
+	Folders::ReloadIfChanged();
 	_lastOpenDecision = InputDecision::OpenRequested;
 	_lastOpenConsumer = InputConsumer::MainWheel;
 
@@ -11163,6 +11185,9 @@ void Wheeler::OpenWheeler()
 void Wheeler::CloseWheeler()
 {
 	g_mainWheelInventorySnapshot.Invalidate();
+
+	// Leaving the wheel from inside a folder: next open starts at the outermost wheel.
+	ResetFolderNavigation(Folders::Get().ReturnToRootOnClose, "close");
 
 	// Cancel any in-progress hold-to-use input state when the wheel closes.
 	// ConfirmUp can be blocked by broker routing after close, which would otherwise
@@ -11541,6 +11566,8 @@ void Wheeler::NextWheel()
 		if (_wheels.empty()) {
 			return;
 		}
+		// Cycling wheels leaves any folder chain.
+		_folderStack.clear();
 
 		_cursorPos = { 0, 0 };
 		if (_activeWheelIdx >= 0 && _activeWheelIdx < static_cast<int>(_wheels.size())) {
@@ -11676,7 +11703,7 @@ void Wheeler::NextWheel()
 			if (nextIdx >= wheelCount) {
 				nextIdx = 0;
 			}
-			if (!isTransformIdx(nextIdx) && !isBridgeIdx(nextIdx)) {
+			if (!isTransformIdx(nextIdx) && !isBridgeIdx(nextIdx) && !IsSkippedSubWheelIndex_NoLock(nextIdx)) {
 				found = true;
 				break;
 			}
@@ -11697,6 +11724,8 @@ void Wheeler::PrevWheel()
 		if (_wheels.empty()) {
 			return;
 		}
+		// Cycling wheels leaves any folder chain.
+		_folderStack.clear();
 
 		_cursorPos = { 0, 0 };
 		if (_activeWheelIdx >= 0 && _activeWheelIdx < static_cast<int>(_wheels.size())) {
@@ -11832,7 +11861,7 @@ void Wheeler::PrevWheel()
 			if (nextIdx < 0) {
 				nextIdx = wheelCount - 1;
 			}
-			if (!isTransformIdx(nextIdx) && !isBridgeIdx(nextIdx)) {
+			if (!isTransformIdx(nextIdx) && !isBridgeIdx(nextIdx) && !IsSkippedSubWheelIndex_NoLock(nextIdx)) {
 				found = true;
 				break;
 			}
@@ -12100,6 +12129,9 @@ void Wheeler::ActivateHoveredEntryPrimary()
 		return;
 	}
 	if (_editMode) {
+		if (TryEnterHoveredFolder("EditPrimary")) {
+			return;  // in edit mode, clicking a folder opens it so it can be filled
+		}
 		if (_wheels.empty() || !HasValidActiveWheel_NoLock()) {
 			return;
 		}
@@ -12144,6 +12176,10 @@ void Wheeler::ActivateHoveredEntrySpecial()
 void Wheeler::OnConfirmDown()
 {
 	if (_state != WheelState::KOpened) {
+		return;
+	}
+	// Folder slots open on press (edit mode included) and skip hold-to-use.
+	if (TryEnterHoveredFolder("ConfirmDown")) {
 		return;
 	}
 	
@@ -13747,6 +13783,7 @@ void Wheeler::enterEditMode()
 		Utils::Inventory::FavoritesSelectionCache::Invalidate(); // Clear stale cache
 	}
 	
+	_folderStack.clear();
 	_editMode = true;
 	_editModeHintsVisible = true;
 }
@@ -13756,6 +13793,7 @@ void Wheeler::exitEditMode()
 	if (!_editMode) {
 		return;
 	}
+	_folderStack.clear();
 	_editMode = false;
 }
 

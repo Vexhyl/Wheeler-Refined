@@ -923,7 +923,10 @@ void Input::ProcessAndFilter(RE::InputEvent** a_event)
 							input,
 							true,
 							false);
-						Wheeler::TryCloseWheeler();
+						// Inside a folder, the exit key goes back one level first.
+						if (!Wheeler::TryFolderBackOnExit()) {
+							Wheeler::TryCloseWheeler();
+						}
 						consumeEvent = true;
 						spyCandidates = "MainWheelExit";
 						spyWinner = "MainWheel";

@@ -85,7 +85,13 @@ public:
 	void SetClientTag(std::string_view tag) { _clientTag.assign(tag); }
 	const std::string& GetClientTag() const { return _clientTag; }
 	bool HasClientTag() const { return !_clientTag.empty(); }
-	
+
+	// Folder (sub-wheel) support: a positive id marks this wheel as the target of
+	// folder slots carrying the same id. 0 = ordinary wheel.
+	void SetFolderId(std::int32_t a_id) { _folderId = a_id; }
+	std::int32_t GetFolderId() const { return _folderId; }
+	bool IsSubWheel() const { return _folderId > 0; }
+
 	int GetNumEntries();
 	
 	// Inventory prune support
@@ -124,6 +130,7 @@ private:
 	};
 
 	std::string _clientTag;
+	std::int32_t _folderId = 0;
     std::vector<std::unique_ptr<WheelEntry>> _entries = {};
 	std::shared_mutex _lock;
 	

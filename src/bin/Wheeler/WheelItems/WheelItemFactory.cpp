@@ -22,6 +22,7 @@
 #include "WheelItemMissing.h"
 #include "WheelItemExternalHotkey.h"
 #include "WheelItemOStimAction.h"
+#include "WheelItemFolder.h"
 
 #include <algorithm>
 #include <array>
@@ -1799,6 +1800,16 @@ std::shared_ptr<WheelItem> WheelItemFactory::MakeWheelItemFromJsonObject(nlohman
 		return nullptr;
 	}
 	std::string type = a_json["type"];
+	if (type == WheelItemFolder::ITEM_TYPE_STR) {
+		// Folder slots reference a wheel, not a game form; no form resolution needed.
+		const std::int32_t folderId = (a_json.contains("folderId") && a_json["folderId"].is_number_integer()) ?
+			a_json["folderId"].get<std::int32_t>() : 0;
+		if (folderId <= 0) {
+			LOG_WARN(Serialization, "Deserialize: folder item with invalid folderId, skipping");
+			return nullptr;
+		}
+		return std::make_shared<WheelItemFolder>(folderId);
+	}
 	if (type == WheelItemWeapon::ITEM_TYPE_STR &&
 		(a_json.contains("stableIdentityVersion") ||
 			a_json.contains("stableIdentity") ||

@@ -45,7 +45,9 @@ public:
 		JumpActionHotkeysWheel,
 		ReturnToPreviousWheel,
 		RefreshActionHotkeysMirror,
-		ResetActionHotkeysBridgeLayout
+		ResetActionHotkeysBridgeLayout,
+		CreateFolder,
+		FolderBack
 	};
 
 	enum class RebindTarget
