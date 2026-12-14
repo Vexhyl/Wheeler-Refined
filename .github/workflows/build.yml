@@ -1,0 +1,73 @@
+name: Build wheeler.dll
+
+on:
+  push:
+    branches: [ subwheels ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      COMMONLIB_SHA: 3d81614617910e7f34b33d8750881811b5e36445
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-bincache,readwrite
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout CommonLibSSE-NG (pinned)
+        shell: pwsh
+        run: |
+          git init "${{ github.workspace }}\..\CommonLibSSE-NG"
+          cd "${{ github.workspace }}\..\CommonLibSSE-NG"
+          git remote add origin https://github.com/CharmedBaryon/CommonLibSSE-NG.git
+          git fetch --depth 1 origin $env:COMMONLIB_SHA
+          git checkout FETCH_HEAD
+          git submodule update --init --depth 1 --recursive
+          git rev-parse HEAD
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}\vcpkg-bincache
+          key: vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-cl-${{ env.COMMONLIB_SHA }}
+          restore-keys: vcpkg-
+
+      - name: Prepare cache folder
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\vcpkg-bincache" | Out-Null
+
+      - name: Update vcpkg tool
+        shell: pwsh
+        run: |
+          cd C:\vcpkg
+          git fetch --quiet origin
+          git checkout --quiet origin/master
+          .\bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake --preset vs2022-windows -B build `
+            -DCOPY_OUTPUT=OFF `
+            -DCommonLibSSEPath_NG="${{ github.workspace }}\..\CommonLibSSE-NG"
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --target wheeler
+
+      - name: Collect output
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out\SKSE\Plugins\wheeler | Out-Null
+          Copy-Item build\src\Release\wheeler.dll out\SKSE\Plugins\
+          if (Test-Path build\src\Release\wheeler.pdb) { Copy-Item build\src\Release\wheeler.pdb out\SKSE\Plugins\ }
+          if (Test-Path Data\SKSE\Plugins\wheeler\Folders.ini) { Copy-Item Data\SKSE\Plugins\wheeler\Folders.ini out\SKSE\Plugins\wheeler\ }
+          Get-ChildItem -Recurse out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheeler-subwheels
+          path: out
