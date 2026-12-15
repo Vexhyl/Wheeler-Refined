@@ -534,40 +534,60 @@ namespace I4Integration
 			return fail("opaque_pixels_too_low");
 		}
 
-		// Reject captures that came back as a solid block (almost every pixel
-		// opaque and the same colour). That happens when the offscreen Scaleform
-		// draw did not land in our render target (e.g. a D3D proxy such as frame
-		// generation in front of the context) and would show as a plain square.
+		// Reject captures that came back as a solid block: the opaque pixels fill
+		// their own bounding rectangle almost completely, in a single colour. That
+		// happens when the offscreen Scaleform draw produced a placeholder box
+		// instead of the icon, and it would show as a plain square on the wheel.
+		// (A coverage-of-canvas threshold is not enough: the box is fitted to 92%
+		// of the canvas, so its coverage sits right around 85% and depends on size.)
 		{
-			const std::uint32_t totalPixels = sizePx * sizePx;
-			if (opaqueCount * 100u >= totalPixels * 85u) {
-				const int avgR = static_cast<int>(sumR / opaqueCount);
-				const int avgG = static_cast<int>(sumG / opaqueCount);
-				const int avgB = static_cast<int>(sumB / opaqueCount);
-				std::uint32_t deviating = 0;
-				for (std::uint32_t i = 0; i < totalPixels; ++i) {
-					const std::uint8_t* px = rgbaPixels.data() + static_cast<std::size_t>(i) * 4;
-					if (px[3] <= 8) {
-						continue;
-					}
-					if (std::abs(px[0] - avgR) > 24 || std::abs(px[1] - avgG) > 24 || std::abs(px[2] - avgB) > 24) {
-						++deviating;
+			std::uint32_t minX = sizePx, minY = sizePx, maxX = 0, maxY = 0;
+			for (std::uint32_t y = 0; y < sizePx; ++y) {
+				for (std::uint32_t x = 0; x < sizePx; ++x) {
+					if (rgbaPixels[(static_cast<std::size_t>(y) * sizePx + x) * 4 + 3] > 8) {
+						minX = (std::min)(minX, x);
+						maxX = (std::max)(maxX, x);
+						minY = (std::min)(minY, y);
+						maxY = (std::max)(maxY, y);
 					}
 				}
-				if (deviating * 100u < opaqueCount * 2u) {
-					static std::atomic<int> s_solidWarnings{ 0 };
-					if (s_solidWarnings.fetch_add(1, std::memory_order_relaxed) < 8) {
-						logger::warn("[I4] Offscreen icon render came back as a solid block (label='{}' source='{}' size={} opaque={}/{} avgRGB={},{},{}); using Wheeler's icon instead.",
-							normalizedLabel,
-							normalizedSource,
-							sizePx,
-							opaqueCount,
-							totalPixels,
-							avgR,
-							avgG,
-							avgB);
+			}
+			if (maxX >= minX && maxY >= minY) {
+				const std::uint64_t boxArea = static_cast<std::uint64_t>(maxX - minX + 1) * (maxY - minY + 1);
+				const std::uint64_t canvasArea = static_cast<std::uint64_t>(sizePx) * sizePx;
+				const bool fillsBox = static_cast<std::uint64_t>(opaqueCount) * 100u >= boxArea * 95u;
+				const bool bigBox = boxArea * 100u >= canvasArea * 40u;
+				if (fillsBox && bigBox) {
+					const int avgR = static_cast<int>(sumR / opaqueCount);
+					const int avgG = static_cast<int>(sumG / opaqueCount);
+					const int avgB = static_cast<int>(sumB / opaqueCount);
+					std::uint32_t deviating = 0;
+					const std::size_t totalPixels = static_cast<std::size_t>(sizePx) * sizePx;
+					for (std::size_t i = 0; i < totalPixels; ++i) {
+						const std::uint8_t* px = rgbaPixels.data() + i * 4;
+						if (px[3] <= 8) {
+							continue;
+						}
+						if (std::abs(px[0] - avgR) > 24 || std::abs(px[1] - avgG) > 24 || std::abs(px[2] - avgB) > 24) {
+							++deviating;
+						}
 					}
-					return fail("solid_block_render");
+					if (deviating * 100u < opaqueCount * 2u) {
+						static std::atomic<int> s_solidWarnings{ 0 };
+						if (s_solidWarnings.fetch_add(1, std::memory_order_relaxed) < 32) {
+							logger::warn("[I4] Offscreen icon render came back as a solid block (label='{}' source='{}' size={} opaque={} box={}x{} avgRGB={},{},{}); using Wheeler's icon instead.",
+								normalizedLabel,
+								normalizedSource,
+								sizePx,
+								opaqueCount,
+								maxX - minX + 1,
+								maxY - minY + 1,
+								avgR,
+								avgG,
+								avgB);
+						}
+						return fail("solid_block_render");
+					}
 				}
 			}
 		}
